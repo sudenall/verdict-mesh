@@ -58,7 +58,11 @@ function printMetricsTable(title, metrics) {
   console.log(
     formatTable(["Metric", "Value"], [
       { Metric: "Hallucination Rate", Value: pct(metrics.hallucinationRate) },
-      { Metric: "Accuracy", Value: pct(metrics.accuracy) },
+      { Metric: "Accuracy (all claims)", Value: pct(metrics.accuracy) },
+      {
+        Metric: "Resolution Accuracy (non-escalated)",
+        Value: metrics.resolutionAccuracy === null ? "n/a" : pct(metrics.resolutionAccuracy),
+      },
       { Metric: "Escalation Rate", Value: pct(metrics.escalationRate) },
       {
         Metric: "Tech Error Recovery Rate",
@@ -81,10 +85,17 @@ function printComparisonTable(naiveMetrics, resilientMetrics) {
       Winner: resilientMetrics.hallucinationRate <= naiveMetrics.hallucinationRate ? "Resilient" : "Naive",
     },
     {
-      Metric: "Accuracy",
+      Metric: "Accuracy (all claims)",
       Naive: pct(naiveMetrics.accuracy),
       Resilient: pct(resilientMetrics.accuracy),
       Winner: resilientMetrics.accuracy >= naiveMetrics.accuracy ? "Resilient" : "Naive",
+    },
+    {
+      Metric: "Resolution Accuracy (non-escalated)",
+      Naive: naiveMetrics.resolutionAccuracy === null ? "n/a" : pct(naiveMetrics.resolutionAccuracy),
+      Resilient: resilientMetrics.resolutionAccuracy === null ? "n/a" : pct(resilientMetrics.resolutionAccuracy),
+      Winner:
+        (resilientMetrics.resolutionAccuracy ?? 0) >= (naiveMetrics.resolutionAccuracy ?? 0) ? "Resilient" : "Naive",
     },
     {
       Metric: "Escalation Rate",

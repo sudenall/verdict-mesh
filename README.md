@@ -55,11 +55,15 @@ Numbers vary run to run (the source-agents are stochastic simulations), but the 
 | Metric | Naive ❌ | Verdict Mesh ✅ |
 | --- | --- | --- |
 | **Hallucination Rate** | confidently wrong on some fraction of claims | reliably at or near 0% — wrong answers are escalated instead of asserted |
+| Accuracy (all claims) | often looks high | often looks *lower* — see note below |
+| Resolution Accuracy (non-escalated claims) | equal to accuracy (never escalates) | typically at or near 100% — when it commits, it's right |
 | Escalation Rate | 0% (no escalation path exists) | non-zero by design — low-confidence or conflicting cases are handed to a human |
 | Technical Error Recovery Rate | 0% (no retry mechanism) | high — most transient failures are resolved locally before they ever reach the coalescer |
 | Avg. Confidence When Wrong | high (always reports high confidence) | n/a in most runs — the mesh rarely commits to a wrong answer with confidence |
 
 The headline metric is **hallucination rate**: the naive verifier cannot distinguish "I successfully verified this" from "my one source failed and I'm guessing" — both come out sounding equally confident. The mesh can, because confidence is derived from cross-agent agreement rather than asserted by a single source.
+
+**A note on accuracy:** plain accuracy (correct verdicts / all claims) penalizes escalation as if it were a wrong guess — an `UNCERTAIN` verdict can never match a `TRUE`/`FALSE` ground truth, even when escalating was the right call. That can make the naive verifier's raw accuracy look better purely because it never abstains. `resolutionAccuracy` (correct verdicts / claims it actually committed to) isolates the more meaningful question: *when the verifier does give an answer, how often is it right?* This is where the mesh's advantage shows clearly.
 
 ## Architecture
 

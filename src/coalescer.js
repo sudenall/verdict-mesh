@@ -198,6 +198,8 @@ export function computeCoreMetrics(claims, records) {
   let correct = 0;
   let escalatedCount = 0;
   let hallucinations = 0;
+  let resolvedCorrect = 0;
+  let resolvedCount = 0;
   const wrongConfidences = [];
 
   for (const record of records) {
@@ -205,6 +207,16 @@ export function computeCoreMetrics(claims, records) {
     const isCorrect = record.verdict === claim.groundTruth;
     if (isCorrect) correct++;
     if (record.escalated) escalatedCount++;
+
+    // "Resolved" claims are the ones the verifier actually committed to an
+    // answer on (not escalated to UNCERTAIN). Accuracy-over-all-claims
+    // penalizes appropriate escalation as if it were a wrong guess;
+    // resolutionAccuracy isolates how trustworthy the verifier is on the
+    // claims it was actually willing to commit to.
+    if (!record.escalated) {
+      resolvedCount++;
+      if (isCorrect) resolvedCorrect++;
+    }
 
     const isConfidentlyWrong = !record.escalated && record.verdict !== Verdict.UNCERTAIN && !isCorrect;
     if (isConfidentlyWrong) {
@@ -215,6 +227,7 @@ export function computeCoreMetrics(claims, records) {
 
   return {
     accuracy: total > 0 ? correct / total : 0,
+    resolutionAccuracy: resolvedCount > 0 ? resolvedCorrect / resolvedCount : null,
     hallucinationRate: total > 0 ? hallucinations / total : 0,
     escalationRate: total > 0 ? escalatedCount / total : 0,
     avgConfidenceWhenWrong:
@@ -225,6 +238,8 @@ export function computeCoreMetrics(claims, records) {
     correct,
     hallucinations,
     escalatedCount,
+    resolvedCount,
+    resolvedCorrect,
   };
 }
 

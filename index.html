@@ -594,7 +594,8 @@
         </div>
         <div class="metric-grid">
           <div class="metric-tile headline"><div class="m-label">Hallucination Rate</div><div class="m-value tabular" id="naive-m-halluc">0.0%</div></div>
-          <div class="metric-tile"><div class="m-label">Accuracy</div><div class="m-value tabular" id="naive-m-acc">0.0%</div></div>
+          <div class="metric-tile"><div class="m-label">Accuracy (all)</div><div class="m-value tabular" id="naive-m-acc">0.0%</div></div>
+          <div class="metric-tile"><div class="m-label">Resolution Acc.</div><div class="m-value tabular" id="naive-m-resacc">n/a</div></div>
           <div class="metric-tile"><div class="m-label">Escalation Rate</div><div class="m-value tabular" id="naive-m-esc">0.0%</div></div>
           <div class="metric-tile"><div class="m-label">Recovery Rate</div><div class="m-value tabular" id="naive-m-rec">n/a</div></div>
           <div class="metric-tile"><div class="m-label">Avg Conf. When Wrong</div><div class="m-value tabular" id="naive-m-cwrong">n/a</div></div>
@@ -615,7 +616,8 @@
         </div>
         <div class="metric-grid">
           <div class="metric-tile headline"><div class="m-label">Hallucination Rate</div><div class="m-value tabular" id="mesh-m-halluc">0.0%</div></div>
-          <div class="metric-tile"><div class="m-label">Accuracy</div><div class="m-value tabular" id="mesh-m-acc">0.0%</div></div>
+          <div class="metric-tile"><div class="m-label">Accuracy (all)</div><div class="m-value tabular" id="mesh-m-acc">0.0%</div></div>
+          <div class="metric-tile"><div class="m-label">Resolution Acc.</div><div class="m-value tabular" id="mesh-m-resacc">n/a</div></div>
           <div class="metric-tile"><div class="m-label">Escalation Rate</div><div class="m-value tabular" id="mesh-m-esc">0.0%</div></div>
           <div class="metric-tile"><div class="m-label">Recovery Rate</div><div class="m-value tabular" id="mesh-m-rec">n/a</div></div>
           <div class="metric-tile"><div class="m-label">Avg Conf. When Wrong</div><div class="m-value tabular" id="mesh-m-cwrong">n/a</div></div>
@@ -902,10 +904,10 @@
   };
 
   const naiveMetricEls = {
-    halluc: $("naive-m-halluc"), acc: $("naive-m-acc"), esc: $("naive-m-esc"), rec: $("naive-m-rec"), cwrong: $("naive-m-cwrong"), count: $("naive-m-count"),
+    halluc: $("naive-m-halluc"), acc: $("naive-m-acc"), resAcc: $("naive-m-resacc"), esc: $("naive-m-esc"), rec: $("naive-m-rec"), cwrong: $("naive-m-cwrong"), count: $("naive-m-count"),
   };
   const meshMetricEls = {
-    halluc: $("mesh-m-halluc"), acc: $("mesh-m-acc"), esc: $("mesh-m-esc"), rec: $("mesh-m-rec"), cwrong: $("mesh-m-cwrong"), count: $("mesh-m-count"),
+    halluc: $("mesh-m-halluc"), acc: $("mesh-m-acc"), resAcc: $("mesh-m-resacc"), esc: $("mesh-m-esc"), rec: $("mesh-m-rec"), cwrong: $("mesh-m-cwrong"), count: $("mesh-m-count"),
   };
 
   const matrixCells = {
@@ -1121,20 +1123,26 @@
      ============================================================ */
   function computeCoreMetrics(records) {
     const total = records.length;
-    if (total === 0) return { accuracy: 0, hallucinationRate: 0, escalationRate: 0, avgConfidenceWhenWrong: null, total: 0 };
+    if (total === 0) return { accuracy: 0, resolutionAccuracy: null, hallucinationRate: 0, escalationRate: 0, avgConfidenceWhenWrong: null, total: 0 };
     const claimById = new Map(CLAIMS.map((c) => [c.id, c]));
-    let correct = 0, escalatedCount = 0, hallucinations = 0;
+    let correct = 0, escalatedCount = 0, hallucinations = 0, resolvedCorrect = 0, resolvedCount = 0;
     const wrongConf = [];
     for (const r of records) {
       const claim = claimById.get(r.claimId);
       const isCorrect = r.verdict === claim.groundTruth;
       if (isCorrect) correct++;
       if (r.escalated) escalatedCount++;
+      // "Resolved" = the verifier actually committed to an answer (not
+      // escalated to UNCERTAIN). Overall accuracy penalizes appropriate
+      // escalation as if it were a wrong guess; resolutionAccuracy isolates
+      // how trustworthy the verifier is on the claims it committed to.
+      if (!r.escalated) { resolvedCount++; if (isCorrect) resolvedCorrect++; }
       const confidentlyWrong = !r.escalated && r.verdict !== VERDICT.UNCERTAIN && !isCorrect;
       if (confidentlyWrong) { hallucinations++; wrongConf.push(r.confidence); }
     }
     return {
       accuracy: correct / total,
+      resolutionAccuracy: resolvedCount > 0 ? resolvedCorrect / resolvedCount : null,
       hallucinationRate: hallucinations / total,
       escalationRate: escalatedCount / total,
       avgConfidenceWhenWrong: wrongConf.length ? wrongConf.reduce((a, b) => a + b, 0) / wrongConf.length : null,
@@ -1151,6 +1159,7 @@
   function updateMetricPanel(metricEls, metrics, rec) {
     metricEls.halluc.textContent = pct(metrics.hallucinationRate);
     metricEls.acc.textContent = pct(metrics.accuracy);
+    metricEls.resAcc.textContent = metrics.resolutionAccuracy === null ? "n/a" : pct(metrics.resolutionAccuracy);
     metricEls.esc.textContent = pct(metrics.escalationRate);
     metricEls.rec.textContent = rec === null ? "n/a" : pct(rec);
     metricEls.cwrong.textContent = metrics.avgConfidenceWhenWrong === null ? "n/a" : fx3(metrics.avgConfidenceWhenWrong);
@@ -1160,7 +1169,8 @@
   function renderComparisonTable(naiveM, meshM, naiveRec, meshRec) {
     const rows = [
       ["Hallucination Rate", pct(naiveM.hallucinationRate), pct(meshM.hallucinationRate), meshM.hallucinationRate <= naiveM.hallucinationRate ? "mesh" : "naive", true],
-      ["Accuracy", pct(naiveM.accuracy), pct(meshM.accuracy), meshM.accuracy >= naiveM.accuracy ? "mesh" : "naive", false],
+      ["Accuracy (all claims)", pct(naiveM.accuracy), pct(meshM.accuracy), meshM.accuracy >= naiveM.accuracy ? "mesh" : "naive", false],
+      ["Resolution Accuracy (non-escalated)", naiveM.resolutionAccuracy === null ? "n/a" : pct(naiveM.resolutionAccuracy), meshM.resolutionAccuracy === null ? "n/a" : pct(meshM.resolutionAccuracy), (meshM.resolutionAccuracy ?? 0) >= (naiveM.resolutionAccuracy ?? 0) ? "mesh" : "naive", false],
       ["Escalation Rate", pct(naiveM.escalationRate), pct(meshM.escalationRate), "neutral", false],
       ["Tech Error Recovery Rate", naiveRec === null ? "n/a" : pct(naiveRec), meshRec === null ? "n/a" : pct(meshRec), "mesh", false],
       ["Avg Confidence When Wrong", naiveM.avgConfidenceWhenWrong === null ? "n/a" : fx3(naiveM.avgConfidenceWhenWrong), meshM.avgConfidenceWhenWrong === null ? "n/a" : fx3(meshM.avgConfidenceWhenWrong), "mesh", false],
